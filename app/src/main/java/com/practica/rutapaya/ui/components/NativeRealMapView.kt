@@ -37,6 +37,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -45,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -63,6 +63,7 @@ import com.practica.rutapaya.model.BusRoute
 import com.practica.rutapaya.model.BusStop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
@@ -74,34 +75,43 @@ import kotlin.math.sqrt
 import kotlin.math.tan
 
 enum class RealTileStyle(val displayName: String, val urlTemplate: String) {
+    OPEN_STREET_MAP("OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
     ESRI_STREETS("Callejero Cúcuta", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"),
-    ESRI_SATELLITE("Satelital Híbrido", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"),
-    OPEN_STREET_MAP("OpenStreetMap", "https://tile.openstreetmap.org/{z}/{x}/{y}.png")
+    ESRI_SATELLITE("Satelital Híbrido", "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}")
 }
 
-// Cache LRU en memoria para teselas
-private val tileBitmapCache = LruCache<String, Bitmap>(96)
+// Cache LRU de alto rendimiento en memoria para teselas (hasta 160 teselas ~ 10 MB)
+private val tileBitmapCache = LruCache<String, Bitmap>(160)
 
 @Composable
 fun NativeRealMapView(
     route: BusRoute,
-    simulationProgress: Float,
-    isSimulating: Boolean,
-    onToggleSimulation: () -> Unit,
+    simulationProgress: Float = 0f,
+    simulationProgressFlow: StateFlow<Float>? = null,
+    isSimulating: Boolean = true,
+    onToggleSimulation: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    // Recolectar la simulación de forma aislada si se provee StateFlow, o usar el Float directo
+    val progressFromFlow = simulationProgressFlow?.collectAsState()?.value
+    val currentProgress = progressFromFlow ?: simulationProgress
+
     var selectedStop by remember(route.id) { mutableStateOf<BusStop?>(null) }
-    var currentStyle by remember { mutableStateOf(RealTileStyle.ESRI_STREETS) }
+    var currentStyle by remember { mutableStateOf(RealTileStyle.OPEN_STREET_MAP) }
 
     // Centro del mapa por defecto en las coordenadas de la ruta en Cúcuta
-    val defaultLat = route.stops.map { it.latitude }.average().takeIf { !it.isNaN() } ?: 7.8939
-    val defaultLng = route.stops.map { it.longitude }.average().takeIf { !it.isNaN() } ?: -72.5078
+    val defaultLat = remember(route.id) {
+        route.stops.map { it.latitude }.average().takeIf { !it.isNaN() } ?: 7.8939
+    }
+    val defaultLng = remember(route.id) {
+        route.stops.map { it.longitude }.average().takeIf { !it.isNaN() } ?: -72.5078
+    }
 
     var centerLat by remember(route.id) { mutableStateOf(defaultLat) }
     var centerLng by remember(route.id) { mutableStateOf(defaultLng) }
     var zoomLevel by remember(route.id) { mutableIntStateOf(15) }
 
-    // Mapa de teselas cargadas
+    // Mapa de teselas cargadas en memoria activa
     val loadedTiles = remember { mutableStateMapOf<String, Bitmap>() }
 
     LaunchedEffect(currentStyle) {
@@ -109,9 +119,11 @@ fun NativeRealMapView(
     }
 
     // Posición interpolada del bus en tiempo real
-    val polyline = if (route.polylinePoints.isNotEmpty()) route.polylinePoints else route.stops.map { Pair(it.latitude, it.longitude) }
-    val totalSegments = (polyline.size - 1).coerceAtLeast(1)
-    val totalScaledProgress = simulationProgress * totalSegments
+    val polyline = remember(route.id, route.polylinePoints) {
+        if (route.polylinePoints.isNotEmpty()) route.polylinePoints else route.stops.map { Pair(it.latitude, it.longitude) }
+    }
+    val totalSegments = remember(polyline) { (polyline.size - 1).coerceAtLeast(1) }
+    val totalScaledProgress = currentProgress * totalSegments
     val currentSegmentIndex = totalScaledProgress.toInt().coerceIn(0, totalSegments - 1)
     val segmentFraction = (totalScaledProgress - currentSegmentIndex).coerceIn(0.0f, 1.0f)
 
@@ -161,12 +173,12 @@ fun NativeRealMapView(
 
                                     val url = URL(tileUrlStr)
                                     val connection = (url.openConnection() as HttpURLConnection).apply {
-                                        connectTimeout = 3000
-                                        readTimeout = 3000
+                                        connectTimeout = 4000
+                                        readTimeout = 4000
                                         requestMethod = "GET"
                                         instanceFollowRedirects = true
-                                        setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14; RutaPaya) AppleWebKit/537.36")
-                                        setRequestProperty("Accept", "image/webp,image/png,image/*;q=0.8")
+                                        setRequestProperty("User-Agent", "RutaPayaApp/1.0 (Android; contacto@rutapaya.co)")
+                                        setRequestProperty("Accept", "image/png,image/webp,image/*;q=0.8")
                                     }
 
                                     if (connection.responseCode == 200) {
@@ -189,12 +201,44 @@ fun NativeRealMapView(
         }
     }
 
+    // Objetos gráficos preasignados (Cero asignaciones en bucle de renderizado)
+    val reusableRoutePath = remember { Path() }
+    val reusableFallbackPath = remember { Path() }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f) }
+
+    val stopNumberPaint = remember {
+        android.graphics.Paint().apply {
+            color = android.graphics.Color.WHITE
+            textSize = 15f
+            textAlign = android.graphics.Paint.Align.CENTER
+            isFakeBoldText = true
+            isAntiAlias = true
+        }
+    }
+
+    val busEmojiPaint = remember {
+        android.graphics.Paint().apply {
+            textSize = 24f
+            textAlign = android.graphics.Paint.Align.CENTER
+            isAntiAlias = true
+        }
+    }
+
+    val vectorLabelPaint = remember {
+        android.graphics.Paint().apply {
+            color = android.graphics.Color.parseColor("#455A64")
+            textSize = 20f
+            isAntiAlias = true
+            isFakeBoldText = true
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFFF1F3ED))
     ) {
-        // Lienzo del mapa con renderizado vectorial nativo + capas de teselas
+        // Lienzo del mapa con aceleración por hardware
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -208,9 +252,9 @@ fun NativeRealMapView(
                         val degPerPixelY = (360.0 / (tilesInSpan * tileSize)) * Math.cos(latRad)
                         centerLat += (pan.y * degPerPixelY)
 
-                        if (zoom > 1.22f && zoomLevel < 18) {
+                        if (zoom > 1.25f && zoomLevel < 18) {
                             zoomLevel += 1
-                        } else if (zoom < 0.78f && zoomLevel > 12) {
+                        } else if (zoom < 0.75f && zoomLevel > 12) {
                             zoomLevel -= 1
                         }
                     }
@@ -254,220 +298,82 @@ fun NativeRealMapView(
                 return Offset(pixelX.toFloat(), pixelY.toFloat())
             }
 
-            // ----------------------------------------------------
-            // 1. CARTOGRAFÍA BASE VECTORIAL DE CÚCUTA (Resiliencia 100% Offline)
-            // ----------------------------------------------------
+            // Fondo base suave
             drawRect(color = Color(0xFFF0F3EC))
 
-            // Cuadrícula urbana / Manzanas residenciales y comerciales
-            val gridSpacingDeg = 0.0032
-            val minLatGrid = centerLat - 0.06
-            val maxLatGrid = centerLat + 0.06
-            val minLngGrid = centerLng - 0.06
-            val maxLngGrid = centerLng + 0.06
-
-            var currLng = minLngGrid
-            while (currLng <= maxLngGrid) {
-                val topP = geoToScreen(maxLatGrid, currLng)
-                val botP = geoToScreen(minLatGrid, currLng)
-                drawLine(
-                    color = Color(0xFFE2E6DE),
-                    start = topP,
-                    end = botP,
-                    strokeWidth = 2.2f
-                )
-                currLng += gridSpacingDeg
-            }
-
-            var currLat = minLatGrid
-            while (currLat <= maxLatGrid) {
-                val leftP = geoToScreen(currLat, minLngGrid)
-                val rightP = geoToScreen(currLat, maxLngGrid)
-                drawLine(
-                    color = Color(0xFFE2E6DE),
-                    start = leftP,
-                    end = rightP,
-                    strokeWidth = 2.2f
-                )
-                currLat += gridSpacingDeg
-            }
-
-            // Parques y Zonas Verdes Emblemáticas de Cúcuta
-            // Parque Santander (Centro)
-            val pSantander = geoToScreen(7.8885, -72.5025)
-            drawCircle(color = Color(0xFFC8E6C9), radius = 35f, center = pSantander)
-
-            // Parque Colón / La Victoria
-            val pColon = geoToScreen(7.8965, -72.4970)
-            drawCircle(color = Color(0xFFC8E6C9), radius = 32f, center = pColon)
-
-            // Parque Simón Bolívar / Colsag
-            val pBolivar = geoToScreen(7.8930, -72.4900)
-            drawCircle(color = Color(0xFFC8E6C9), radius = 30f, center = pBolivar)
-
-            // Río Pamplonita (recorre Cúcuta bordeando El Malecón)
-            val riverPath = Path()
-            val riverCoords = listOf(
-                Pair(7.8650, -72.4820),
-                Pair(7.8750, -72.4850),
-                Pair(7.8850, -72.4870),
-                Pair(7.8920, -72.4885),
-                Pair(7.8990, -72.4890),
-                Pair(7.9050, -72.4880),
-                Pair(7.9150, -72.4840),
-                Pair(7.9250, -72.4810)
-            )
-            riverCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) riverPath.moveTo(p.x, p.y) else riverPath.lineTo(p.x, p.y)
-            }
-            // Ribera exterior
-            drawPath(
-                path = riverPath,
-                color = Color(0xFF90CAF9).copy(alpha = 0.55f),
-                style = Stroke(width = 38f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-            // Cauce del río
-            drawPath(
-                path = riverPath,
-                color = Color(0xFFBBDEFB),
-                style = Stroke(width = 24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            )
-
-            // Avenidas Principales de Cúcuta
-            // 1. Diagonal Santander
-            val diagSantanderPath = Path()
-            val diagCoords = listOf(
-                Pair(7.8850, -72.5120),
-                Pair(7.8890, -72.5060),
-                Pair(7.8920, -72.5000),
-                Pair(7.8950, -72.4920),
-                Pair(7.8990, -72.4890)
-            )
-            diagCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) diagSantanderPath.moveTo(p.x, p.y) else diagSantanderPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = diagSantanderPath, color = Color.White, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = diagSantanderPath, color = Color(0xFFFFD54F), style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 2. Avenida Cero (Av. 0)
-            val avCeroPath = Path()
-            val avCeroCoords = listOf(
-                Pair(7.8760, -72.4985),
-                Pair(7.8850, -72.4985),
-                Pair(7.8886, -72.4985),
-                Pair(7.8920, -72.4985),
-                Pair(7.8965, -72.4985),
-                Pair(7.9050, -72.4985),
-                Pair(7.9150, -72.4985)
-            )
-            avCeroCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) avCeroPath.moveTo(p.x, p.y) else avCeroPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = avCeroPath, color = Color.White, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = avCeroPath, color = Color(0xFFFFCA28), style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 3. Calle 10 (Eje Centro Parque Santander a Av. 0)
-            val calle10Path = Path()
-            val calle10Coords = listOf(
-                Pair(7.8885, -72.5050),
-                Pair(7.8885, -72.5025), // Parque Santander
-                Pair(7.8885, -72.5002),
-                Pair(7.8886, -72.4985)  // Av. Cero
-            )
-            calle10Coords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) calle10Path.moveTo(p.x, p.y) else calle10Path.lineTo(p.x, p.y)
-            }
-            drawPath(path = calle10Path, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = calle10Path, color = Color(0xFFFFE082), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 4. Avenida Los Libertadores (El Malecón)
-            val maleconPath = Path()
-            val maleconCoords = listOf(
-                Pair(7.8750, -72.4870),
-                Pair(7.8850, -72.4890),
-                Pair(7.8920, -72.4905),
-                Pair(7.8990, -72.4890),
-                Pair(7.9020, -72.4865),
-                Pair(7.9050, -72.4810),
-                Pair(7.9080, -72.4780)
-            )
-            maleconCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) maleconPath.moveTo(p.x, p.y) else maleconPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = maleconPath, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = maleconPath, color = Color(0xFFFFE082), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 5. Autopista Atalaya / Avenida Kennedy
-            val atalayaPath = Path()
-            val atalayaCoords = listOf(
-                Pair(7.9120, -72.5350),
-                Pair(7.9080, -72.5260),
-                Pair(7.9050, -72.5220), // Redoma Claret
-                Pair(7.9015, -72.5140),
-                Pair(7.8980, -72.5080)  // Terminal
-            )
-            atalayaCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) atalayaPath.moveTo(p.x, p.y) else atalayaPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = atalayaPath, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = atalayaPath, color = Color(0xFFFFD54F), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 6. Avenida Gran Colombia (Campus UFPS a Diagonal Santander)
-            val granColombiaPath = Path()
-            val granColCoords = listOf(
-                Pair(7.8950, -72.4840),
-                Pair(7.8950, -72.4880), // UFPS
-                Pair(7.8955, -72.4925),
-                Pair(7.8930, -72.4990)  // Ventura Plaza
-            )
-            granColCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) granColombiaPath.moveTo(p.x, p.y) else granColombiaPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = granColombiaPath, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = granColombiaPath, color = Color(0xFFFFE082), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // 7. Avenida Demetrio Mendoza (Prados del Este a San Mateo)
-            val demetrioPath = Path()
-            val demetrioCoords = listOf(
-                Pair(7.8800, -72.4750), // Prados del Este
-                Pair(7.8860, -72.4800),
-                Pair(7.8900, -72.4820), // San Mateo
-                Pair(7.8865, -72.4890),
-                Pair(7.8850, -72.4920)
-            )
-            demetrioCoords.forEachIndexed { i, c ->
-                val p = geoToScreen(c.first, c.second)
-                if (i == 0) demetrioPath.moveTo(p.x, p.y) else demetrioPath.lineTo(p.x, p.y)
-            }
-            drawPath(path = demetrioPath, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-            drawPath(path = demetrioPath, color = Color(0xFFFFD54F), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-            // Rotulación de Calles y Referencias de Cúcuta
-            val textPaint = android.graphics.Paint().apply {
-                color = android.graphics.Color.parseColor("#546E7A")
-                textSize = 21f
-                isAntiAlias = true
-                isFakeBoldText = true
-            }
-
-            drawContext.canvas.nativeCanvas.drawText("Río Pamplonita", geoToScreen(7.8990, -72.4872).x, geoToScreen(7.8990, -72.4872).y, textPaint.apply { color = android.graphics.Color.parseColor("#1E88E5") })
-            drawContext.canvas.nativeCanvas.drawText("Av. Cero", geoToScreen(7.8940, -72.4990).x, geoToScreen(7.8940, -72.4990).y, textPaint.apply { color = android.graphics.Color.parseColor("#455A64") })
-            drawContext.canvas.nativeCanvas.drawText("Diag. Santander", geoToScreen(7.8915, -72.5030).x, geoToScreen(7.8915, -72.5030).y, textPaint)
-            drawContext.canvas.nativeCanvas.drawText("Calle 10", geoToScreen(7.8885, -72.5010).x, geoToScreen(7.8885, -72.5010).y - 8f, textPaint.apply { textSize = 17f })
-            drawContext.canvas.nativeCanvas.drawText("El Malecón", geoToScreen(7.8985, -72.4910).x, geoToScreen(7.8985, -72.4910).y, textPaint)
-            drawContext.canvas.nativeCanvas.drawText("Parque Santander (Centro)", pSantander.x - 40f, pSantander.y - 38f, textPaint.apply { color = android.graphics.Color.parseColor("#2E7D32") })
-            drawContext.canvas.nativeCanvas.drawText("CC Ventura Plaza", geoToScreen(7.8920, -72.4985).x + 22f, geoToScreen(7.8920, -72.4985).y, textPaint.apply { color = android.graphics.Color.parseColor("#C2185B") })
-            drawContext.canvas.nativeCanvas.drawText("Redoma de San Mateo", geoToScreen(7.9050, -72.4810).x, geoToScreen(7.9050, -72.4810).y - 25f, textPaint.apply { color = android.graphics.Color.parseColor("#E65100") })
+            val hasTilesLoaded = loadedTiles.isNotEmpty()
 
             // ----------------------------------------------------
-            // 2. TESELAS ONLINE (Si están disponibles y descargadas)
+            // 1. CARTOGRAFÍA BASE VECTORIAL (Solo si aún no hay teselas cargadas)
+            // ----------------------------------------------------
+            if (!hasTilesLoaded) {
+                // Eje Río Pamplonita
+                reusableFallbackPath.reset()
+                val riverCoords = listOf(
+                    Pair(7.8650, -72.4820),
+                    Pair(7.8850, -72.4870),
+                    Pair(7.8920, -72.4885),
+                    Pair(7.8990, -72.4890),
+                    Pair(7.9150, -72.4840)
+                )
+                riverCoords.forEachIndexed { i, c ->
+                    val p = geoToScreen(c.first, c.second)
+                    if (i == 0) reusableFallbackPath.moveTo(p.x, p.y) else reusableFallbackPath.lineTo(p.x, p.y)
+                }
+                drawPath(path = reusableFallbackPath, color = Color(0xFFBBDEFB), style = Stroke(width = 24f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                // Diagonal Santander
+                reusableFallbackPath.reset()
+                val diagCoords = listOf(
+                    Pair(7.8850, -72.5120),
+                    Pair(7.8890, -72.5060),
+                    Pair(7.8895, -72.4960),
+                    Pair(7.8910, -72.4880)
+                )
+                diagCoords.forEachIndexed { i, c ->
+                    val p = geoToScreen(c.first, c.second)
+                    if (i == 0) reusableFallbackPath.moveTo(p.x, p.y) else reusableFallbackPath.lineTo(p.x, p.y)
+                }
+                drawPath(path = reusableFallbackPath, color = Color.White, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path = reusableFallbackPath, color = Color(0xFFFFD54F), style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                // Avenida Cero
+                reusableFallbackPath.reset()
+                val avCeroCoords = listOf(
+                    Pair(7.8760, -72.4983),
+                    Pair(7.8866, -72.4983),
+                    Pair(7.8890, -72.4983),
+                    Pair(7.9050, -72.4983)
+                )
+                avCeroCoords.forEachIndexed { i, c ->
+                    val p = geoToScreen(c.first, c.second)
+                    if (i == 0) reusableFallbackPath.moveTo(p.x, p.y) else reusableFallbackPath.lineTo(p.x, p.y)
+                }
+                drawPath(path = reusableFallbackPath, color = Color.White, style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path = reusableFallbackPath, color = Color(0xFFFFCA28), style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                // Calle 10
+                reusableFallbackPath.reset()
+                val calle10Coords = listOf(
+                    Pair(7.8863, -72.5043),
+                    Pair(7.8864, -72.5010),
+                    Pair(7.8866, -72.4983)
+                )
+                calle10Coords.forEachIndexed { i, c ->
+                    val p = geoToScreen(c.first, c.second)
+                    if (i == 0) reusableFallbackPath.moveTo(p.x, p.y) else reusableFallbackPath.lineTo(p.x, p.y)
+                }
+                drawPath(path = reusableFallbackPath, color = Color.White, style = Stroke(width = 14f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(path = reusableFallbackPath, color = Color(0xFFFFE082), style = Stroke(width = 8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+                // Etiquetas de referencia rápida
+                drawContext.canvas.nativeCanvas.drawText("Av. Cero", geoToScreen(7.8920, -72.4983).x + 10f, geoToScreen(7.8920, -72.4983).y, vectorLabelPaint)
+                drawContext.canvas.nativeCanvas.drawText("Diag. Santander", geoToScreen(7.8895, -72.4960).x, geoToScreen(7.8895, -72.4960).y - 12f, vectorLabelPaint)
+                drawContext.canvas.nativeCanvas.drawText("Calle 10", geoToScreen(7.8864, -72.5010).x, geoToScreen(7.8864, -72.5010).y - 10f, vectorLabelPaint)
+            }
+
+            // ----------------------------------------------------
+            // 2. TESELAS ONLINE (OpenStreetMap / Satélite / Esri)
             // ----------------------------------------------------
             for (dx in -2..2) {
                 for (dy in -2..2) {
@@ -492,45 +398,45 @@ fun NativeRealMapView(
             // 3. TRAZADO DE LA RUTA DEL BUS (Diseño Vial Moderno de Tránsito)
             // ----------------------------------------------------
             if (polyline.isNotEmpty()) {
-                val routePath = Path()
+                reusableRoutePath.reset()
                 polyline.forEachIndexed { index, pt ->
                     val screenPt = geoToScreen(pt.first, pt.second)
                     if (index == 0) {
-                        routePath.moveTo(screenPt.x, screenPt.y)
+                        reusableRoutePath.moveTo(screenPt.x, screenPt.y)
                     } else {
-                        routePath.lineTo(screenPt.x, screenPt.y)
+                        reusableRoutePath.lineTo(screenPt.x, screenPt.y)
                     }
                 }
 
                 // Halo exterior suave (Glow de tránsito)
                 drawPath(
-                    path = routePath,
+                    path = reusableRoutePath,
                     color = route.color.copy(alpha = 0.22f),
                     style = Stroke(width = 16f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
                 // Casing blanco de calzada (resalta el contorno sobre la calle)
                 drawPath(
-                    path = routePath,
+                    path = reusableRoutePath,
                     color = Color.White.copy(alpha = 0.95f),
                     style = Stroke(width = 9.5f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
                 // Núcleo vibrante con el color de la ruta
                 drawPath(
-                    path = routePath,
+                    path = reusableRoutePath,
                     color = route.color,
                     style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
 
                 // Línea interior discontinua fina (indicador de dirección de tráfico)
                 drawPath(
-                    path = routePath,
+                    path = reusableRoutePath,
                     color = Color.White.copy(alpha = 0.90f),
                     style = Stroke(
                         width = 1.8f,
                         cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
+                        pathEffect = dashEffect
                     )
                 )
             }
@@ -565,8 +471,9 @@ fun NativeRealMapView(
                 )
 
                 // Núcleo de parada (Verde origen, Rojo destino, Color de ruta intermedias)
+                val stopColor = if (index == 0) Color(0xFF4CAF50) else if (index == route.stops.lastIndex) Color(0xFFE53935) else route.color
                 drawCircle(
-                    color = if (index == 0) Color(0xFF4CAF50) else if (index == route.stops.lastIndex) Color(0xFFE53935) else route.color,
+                    color = stopColor,
                     radius = 10.5f,
                     center = stopPt
                 )
@@ -575,12 +482,7 @@ fun NativeRealMapView(
                     "${index + 1}",
                     stopPt.x,
                     stopPt.y + 4.5f,
-                    android.graphics.Paint().apply {
-                        color = android.graphics.Color.WHITE
-                        textSize = 15f
-                        textAlign = android.graphics.Paint.Align.CENTER
-                        isFakeBoldText = true
-                    }
+                    stopNumberPaint
                 )
             }
 
@@ -611,10 +513,7 @@ fun NativeRealMapView(
                 "🚌",
                 busPt.x,
                 busPt.y + 7f,
-                android.graphics.Paint().apply {
-                    textSize = 24f
-                    textAlign = android.graphics.Paint.Align.CENTER
-                }
+                busEmojiPaint
             )
         }
 
@@ -625,14 +524,14 @@ fun NativeRealMapView(
                 .padding(end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Selector de estilo de mapa (Carto / Satelital / OSM)
+            // Selector de estilo de mapa (OpenStreetMap / Esri Callejero / Satelital)
             GlassCard(
                 shape = CircleShape,
                 onClick = {
                     currentStyle = when (currentStyle) {
+                        RealTileStyle.OPEN_STREET_MAP -> RealTileStyle.ESRI_STREETS
                         RealTileStyle.ESRI_STREETS -> RealTileStyle.ESRI_SATELLITE
                         RealTileStyle.ESRI_SATELLITE -> RealTileStyle.OPEN_STREET_MAP
-                        RealTileStyle.OPEN_STREET_MAP -> RealTileStyle.ESRI_STREETS
                     }
                 }
             ) {

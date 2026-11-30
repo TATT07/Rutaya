@@ -124,11 +124,10 @@ fun MainScreen(
     val streetDestination by viewModel.streetDestination.collectAsState()
     val activeTab by viewModel.activeTab.collectAsState()
     val isSimulating by viewModel.isBusSimulationActive.collectAsState()
-    val busProgress by viewModel.busSimulationProgress.collectAsState()
 
-    val filteredRoutes = viewModel.getFilteredRoutes()
-    val matchingFinderRoutes = viewModel.getStreetFinderMatches()
-    val favoriteRoutes = allRoutes.filter { favoriteRouteIds.contains(it.id) }
+    val filteredRoutes = remember(searchQuery, selectedCategory, allRoutes) { viewModel.getFilteredRoutes() }
+    val matchingFinderRoutes = remember(streetOrigin, streetDestination, allRoutes) { viewModel.getStreetFinderMatches() }
+    val favoriteRoutes = remember(allRoutes, favoriteRouteIds) { allRoutes.filter { favoriteRouteIds.contains(it.id) } }
 
     var routeDetailToShow by remember { mutableStateOf<BusRoute?>(null) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -433,7 +432,7 @@ fun MainScreen(
                     currentMapRoute?.let { route ->
                         RealGoogleMapView(
                             route = route,
-                            simulationProgress = busProgress,
+                            simulationProgressFlow = viewModel.busSimulationProgress,
                             isSimulating = isSimulating,
                             onToggleSimulation = viewModel::toggleBusSimulation
                         )

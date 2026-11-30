@@ -29,37 +29,35 @@ object SampleData {
                 "Avenida 1"
             ),
             stops = listOf(
-                BusStop("S101_1", "Parque Santander (Centro)", "Calle 10 con Cra 5", "Frente a la Alcaldía de Cúcuta", 7.8888, -72.5028, true),
-                BusStop("S101_2", "Calle 10 con Av. 1", "Calle 10", "Sector Comercial Centro", 7.8888, -72.4995),
-                BusStop("S101_3", "Av. Cero con Calle 11", "Avenida Cero", "Entrada Principal Ventura Plaza", 7.8912, -72.4985),
-                BusStop("S101_4", "Diagonal Santander", "Diagonal Santander", "Intersección Av. 1 / Ventura", 7.8910, -72.4945),
-                BusStop("S101_5", "El Malecón / Unicentro", "Avenida Los Libertadores", "Frente al Malecón de Cúcuta", 7.8985, -72.4865),
-                BusStop("S101_6", "Redoma de San Mateo", "Autopista a San Antonio", "Control Terminal San Mateo", 7.9050, -72.4810, true)
+                BusStop("S101_1", "Parque Santander (Centro)", "Calle 10 con Cra 5", "Frente a la Alcaldía de Cúcuta", 7.8863, -72.5043, true),
+                BusStop("S101_2", "Calle 10 con Av. 1", "Calle 10", "Sector Comercial Centro", 7.8865, -72.5000),
+                BusStop("S101_3", "Av. Cero con Calle 10", "Avenida Cero", "Entrada Ventura Plaza", 7.8878, -72.4983),
+                BusStop("S101_4", "Diagonal Santander", "Diagonal Santander", "Intersección Av. Cero y Diag.", 7.8895, -72.4960),
+                BusStop("S101_5", "El Malecón", "Avenida Los Libertadores", "Paseo El Malecón de Cúcuta", 7.8940, -72.4875),
+                BusStop("S101_6", "Redoma de San Mateo", "Autopista a San Antonio", "Control Terminal San Mateo", 7.9050, -72.4820, true)
             ),
             polylinePoints = listOf(
                 // 1. Calle 10 en línea recta hacia el oriente
-                Pair(7.8888, -72.5028), // Parque Santander
-                Pair(7.8888, -72.5015), // Calle 10 con Cra 3
-                Pair(7.8888, -72.5000), // Calle 10 con Cra 1
-                Pair(7.8888, -72.4985), // Calle 10 con Av. Cero (Giro a la izquierda al norte)
+                Pair(7.8863, -72.5043), // Parque Santander
+                Pair(7.8864, -72.5020), // Calle 10 con Av. 4
+                Pair(7.8865, -72.5000), // Calle 10 con Av. 2
+                Pair(7.8866, -72.4983), // Calle 10 con Av. Cero (Giro a la izquierda al norte)
 
                 // 2. Avenida Cero en línea recta hacia el norte
-                Pair(7.8900, -72.4985), // Av. Cero con Calle 11
-                Pair(7.8912, -72.4985), // Av. Cero frente a Ventura Plaza
-                Pair(7.8920, -72.4985), // Av. Cero con Diagonal Santander (Giro a la derecha)
+                Pair(7.8878, -72.4983), // Av. Cero frente a Ventura Plaza
+                Pair(7.8890, -72.4983), // Av. Cero con Diagonal Santander (Giro a la derecha)
 
-                // 3. Diagonal Santander hacia El Malecón (Sigue la avenida ancha)
-                Pair(7.8915, -72.4965), // Diagonal Santander
-                Pair(7.8910, -72.4945), // Diagonal Santander con Av. 1
-                Pair(7.8902, -72.4920), // Diagonal Santander
-                Pair(7.8895, -72.4895), // Empalme con El Malecón (Giro al norte)
+                // 3. Diagonal Santander hacia El Malecón (Sigue la avenida)
+                Pair(7.8895, -72.4960), // Diagonal Santander
+                Pair(7.8900, -72.4930), // Diagonal Santander
+                Pair(7.8905, -72.4900), // Diagonal Santander
+                Pair(7.8910, -72.4880), // Empalme con El Malecón (Giro al norte)
 
                 // 4. Avenida Los Libertadores (El Malecón) bordeando el río
-                Pair(7.8920, -72.4880), // El Malecón
-                Pair(7.8950, -72.4870), // El Malecón frente a Colsag
-                Pair(7.8985, -72.4865), // Frente a Unicentro Cúcuta
-                Pair(7.9015, -72.4845), // Autopista hacia San Mateo
-                Pair(7.9050, -72.4810)  // Redoma de San Mateo
+                Pair(7.8940, -72.4875), // El Malecón
+                Pair(7.8980, -72.4870), // El Malecón frente a Colsag
+                Pair(7.9020, -72.4855), // Autopista hacia San Mateo
+                Pair(7.9050, -72.4820)  // Redoma de San Mateo
             ),
             keyLandmarks = listOf(
                 "Parque Santander",
@@ -189,20 +187,20 @@ object SampleData {
             stops = listOf(
                 BusStop("S300_1", "Aeropuerto Camilo Daza", "Avenida Camilo Daza", "Terminal de Pasajeros Aeropuerto", 7.9270, -72.5110, true),
                 BusStop("S300_2", "Redoma del Salado", "Avenida Sevilla", "Zona Norte", 7.9150, -72.5050),
-                BusStop("S300_3", "Av. Cero Norte", "Avenida Cero", "Zona Comercial Norte", 7.9010, -72.4985),
-                BusStop("S300_4", "Centro Parque Santander", "Calle 10", "Centro Comercial e Histórico", 7.8888, -72.5028, true)
+                BusStop("S300_3", "Av. Cero Norte", "Avenida Cero", "Zona Comercial Norte", 7.9010, -72.4983),
+                BusStop("S300_4", "Centro Parque Santander", "Calle 10", "Centro Comercial e Histórico", 7.8863, -72.5043, true)
             ),
             polylinePoints = listOf(
                 Pair(7.9270, -72.5110), // Aeropuerto Camilo Daza
                 Pair(7.9200, -72.5080), // Av. Camilo Daza
                 Pair(7.9150, -72.5050), // Redoma del Salado
                 Pair(7.9080, -72.5010), // Av. Sevilla
-                Pair(7.9010, -72.4985), // Av. Cero Norte
-                Pair(7.8950, -72.4985), // Av. Cero
-                Pair(7.8920, -72.4985), // Av. Cero frente a Ventura Plaza
-                Pair(7.8888, -72.4985), // Av. Cero con Calle 10 (Giro al oeste)
-                Pair(7.8888, -72.5010), // Calle 10
-                Pair(7.8888, -72.5028)  // Parque Santander (Centro)
+                Pair(7.9010, -72.4983), // Av. Cero Norte
+                Pair(7.8950, -72.4983), // Av. Cero
+                Pair(7.8890, -72.4983), // Av. Cero frente a Ventura Plaza
+                Pair(7.8866, -72.4983), // Av. Cero con Calle 10 (Giro al oeste)
+                Pair(7.8864, -72.5010), // Calle 10
+                Pair(7.8863, -72.5043)  // Parque Santander (Centro)
             ),
             keyLandmarks = listOf(
                 "Aeropuerto Camilo Daza",
@@ -235,20 +233,20 @@ object SampleData {
             stops = listOf(
                 BusStop("S400_1", "Control Prados del Este", "Prados del Este", "Entrada Principal", 7.8800, -72.4750, true),
                 BusStop("S400_2", "Redoma de San Mateo", "Avenida Demetrio Mendoza", "Intersección Boconó", 7.8900, -72.4820),
-                BusStop("S400_3", "Diagonal Santander", "Diagonal Santander", "Cerca a Ventura Plaza", 7.8915, -72.4965),
-                BusStop("S400_4", "Centro Parque Santander", "Calle 10 con Cra 5", "Parque Santander Centro", 7.8888, -72.5028, true)
+                BusStop("S400_3", "Diagonal Santander", "Diagonal Santander", "Cerca a Ventura Plaza", 7.8895, -72.4960),
+                BusStop("S400_4", "Centro Parque Santander", "Calle 10 con Cra 5", "Parque Santander Centro", 7.8863, -72.5043, true)
             ),
             polylinePoints = listOf(
                 Pair(7.8800, -72.4750), // Control Prados del Este (Boconó)
                 Pair(7.8850, -72.4790), // Av. Demetrio Mendoza
                 Pair(7.8900, -72.4820), // Redoma de San Mateo
-                Pair(7.8880, -72.4870), // Vía Puente San Rafael hacia El Malecón
-                Pair(7.8895, -72.4895), // Glorieta Malecón con Diagonal Santander
-                Pair(7.8910, -72.4945), // Diagonal Santander
-                Pair(7.8920, -72.4985), // Diagonal Santander con Av. Cero (Giro al sur)
-                Pair(7.8900, -72.4985), // Av. Cero
-                Pair(7.8888, -72.4985), // Av. Cero con Calle 10 (Giro al oeste)
-                Pair(7.8888, -72.5028)  // Parque Santander (Calle 10 con Cra 5)
+                Pair(7.8890, -72.4875), // Vía Puente San Rafael hacia El Malecón
+                Pair(7.8910, -72.4880), // Glorieta Malecón con Diagonal Santander
+                Pair(7.8905, -72.4900), // Diagonal Santander
+                Pair(7.8895, -72.4960), // Diagonal Santander
+                Pair(7.8890, -72.4983), // Diagonal Santander con Av. Cero (Giro al sur)
+                Pair(7.8866, -72.4983), // Av. Cero con Calle 10 (Giro al oeste)
+                Pair(7.8863, -72.5043)  // Parque Santander (Calle 10 con Cra 5)
             ),
             keyLandmarks = listOf(
                 "Prados del Este",
