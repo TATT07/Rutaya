@@ -6,6 +6,7 @@ import com.practica.rutapaya.data.SampleData
 import com.practica.rutapaya.model.BusRoute
 import com.practica.rutapaya.model.RouteCategory
 import com.practica.rutapaya.ui.accessibility.ColorAccessibilityMode
+import com.practica.rutapaya.ui.accessibility.FontScaleMode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -49,6 +50,12 @@ class RutaPayaViewModel : ViewModel() {
 
     private val _isVoiceAssistantActive = MutableStateFlow(false)
     val isVoiceAssistantActive: StateFlow<Boolean> = _isVoiceAssistantActive.asStateFlow()
+
+    private val _fontScaleMode = MutableStateFlow(FontScaleMode.NORMAL)
+    val fontScaleMode: StateFlow<FontScaleMode> = _fontScaleMode.asStateFlow()
+
+    private val _reduceMotion = MutableStateFlow(false)
+    val reduceMotion: StateFlow<Boolean> = _reduceMotion.asStateFlow()
 
     private val _communityReports = MutableStateFlow(SampleData.initialCommunityReports)
     val communityReports: StateFlow<List<com.practica.rutapaya.model.TransitReport>> = _communityReports.asStateFlow()
@@ -140,6 +147,14 @@ class RutaPayaViewModel : ViewModel() {
 
     fun toggleVoiceAssistant() {
         _isVoiceAssistantActive.value = !_isVoiceAssistantActive.value
+    }
+
+    fun setFontScaleMode(mode: FontScaleMode) {
+        _fontScaleMode.value = mode
+    }
+
+    fun toggleReduceMotion() {
+        _reduceMotion.value = !_reduceMotion.value
     }
 
     private fun startBusSimulationLoop() {

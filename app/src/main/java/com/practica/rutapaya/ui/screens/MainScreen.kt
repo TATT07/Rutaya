@@ -99,6 +99,8 @@ fun MainScreen(
     val accessibilitySheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val isVoiceAssistantActive by viewModel.isVoiceAssistantActive.collectAsState()
     val accessibilityColorMode by viewModel.accessibilityColorMode.collectAsState()
+    val fontScaleMode by viewModel.fontScaleMode.collectAsState()
+    val reduceMotion by viewModel.reduceMotion.collectAsState()
 
     var showVoiceSearchDialog by remember { mutableStateOf(false) }
     var showCommunityReportsSheet by remember { mutableStateOf(false) }
@@ -139,7 +141,10 @@ fun MainScreen(
         }
     }
 
-    RutaPayaTheme(accessibilityMode = accessibilityColorMode) {
+    RutaPayaTheme(
+        accessibilityMode = accessibilityColorMode,
+        fontScaleMultiplier = fontScaleMode.scale
+    ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
@@ -380,6 +385,13 @@ fun MainScreen(
                             isSelected = activeTab == 3,
                             onClick = { viewModel.setActiveTab(3) }
                         )
+
+                        ModernFloatingNavItem(
+                            icon = Icons.Default.AccessibilityNew,
+                            label = "Guía",
+                            isSelected = activeTab == 4,
+                            onClick = { viewModel.setActiveTab(4) }
+                        )
                     }
                 }
             }
@@ -587,6 +599,11 @@ fun MainScreen(
                         viewModel.setActiveTab(0)
                     }
                 )
+
+                4 -> AccessibilityGuideScreen(
+                    voiceAssistant = voiceAssistant,
+                    onOpenAccessibilitySettings = { showAccessibilitySheet = true }
+                )
             }
         }
     }
@@ -626,6 +643,8 @@ fun MainScreen(
             sheetState = accessibilitySheetState,
             isVoiceAssistantActive = isVoiceAssistantActive,
             currentColorMode = accessibilityColorMode,
+            currentFontScale = fontScaleMode,
+            reduceMotion = reduceMotion,
             onToggleVoiceAssistant = {
                 viewModel.toggleVoiceAssistant()
                 if (!isVoiceAssistantActive) {
@@ -637,6 +656,16 @@ fun MainScreen(
             onSelectColorMode = { mode ->
                 viewModel.setAccessibilityColorMode(mode)
                 voiceAssistant.speak("Modo de visualización cambiado a: ${mode.displayName}")
+            },
+            onSelectFontScale = { scaleMode ->
+                viewModel.setFontScaleMode(scaleMode)
+                voiceAssistant.speak("Tamaño de texto cambiado a: ${scaleMode.displayName}")
+            },
+            onToggleReduceMotion = {
+                viewModel.toggleReduceMotion()
+                if (!reduceMotion && isSimulating) {
+                    viewModel.toggleBusSimulation()
+                }
             },
             onTestVoice = {
                 voiceAssistant.speak("Hola. Soy el asistente accesible de RutaPaya. Te ayudaré a saber qué ruta tomar, por qué calles vas, tus próximas paradas y cuánto tiempo falta para llegar a tu destino.")

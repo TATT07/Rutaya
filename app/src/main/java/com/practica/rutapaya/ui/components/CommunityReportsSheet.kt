@@ -44,6 +44,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +67,8 @@ fun CommunityReportsSheet(
     var routeNumberInput by remember { mutableStateOf("TP-01") }
     var locationInput by remember { mutableStateOf("") }
     var descriptionInput by remember { mutableStateOf("") }
+    var locationError by remember { mutableStateOf<String?>(null) }
+    var descriptionError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -192,8 +197,15 @@ fun CommunityReportsSheet(
 
                         OutlinedTextField(
                             value = locationInput,
-                            onValueChange = { locationInput = it },
+                            onValueChange = {
+                                locationInput = it
+                                if (locationError != null) locationError = null
+                            },
                             label = { Text("Lugar (ej: Redoma San Mateo, Av. Cero)") },
+                            isError = locationError != null,
+                            supportingText = locationError?.let { err ->
+                                { Text(err, color = MaterialTheme.colorScheme.error) }
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -203,26 +215,60 @@ fun CommunityReportsSheet(
 
                         OutlinedTextField(
                             value = descriptionInput,
-                            onValueChange = { descriptionInput = it },
+                            onValueChange = {
+                                descriptionInput = it
+                                if (descriptionError != null) descriptionError = null
+                            },
                             label = { Text("Detalle breve de lo que ocurre...") },
+                            isError = descriptionError != null,
+                            supportingText = descriptionError?.let { err ->
+                                { Text(err, color = MaterialTheme.colorScheme.error) }
+                            },
                             maxLines = 2,
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
 
+                        if (locationError != null || descriptionError != null) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Corrige los campos marcados en rojo antes de publicar.",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(12.dp))
 
                         Button(
                             onClick = {
-                                if (locationInput.isNotBlank()) {
-                                    onAddReport(routeNumberInput, selectedType, locationInput, descriptionInput.ifBlank { "Reportado por usuario" })
+                                val trimmedLoc = locationInput.trim()
+                                val trimmedDesc = descriptionInput.trim()
+                                locationError = if (trimmedLoc.length < 3) {
+                                    "Ingresa una ubicación válida (mínimo 3 caracteres)."
+                                } else null
+                                descriptionError = if (trimmedDesc.isNotEmpty() && trimmedDesc.length < 5) {
+                                    "Si agregas detalle, escribe al menos 5 caracteres."
+                                } else null
+
+                                if (locationError == null && descriptionError == null) {
+                                    onAddReport(
+                                        routeNumberInput,
+                                        selectedType,
+                                        trimmedLoc,
+                                        trimmedDesc.ifBlank { "Reportado por usuario" }
+                                    )
                                     locationInput = ""
                                     descriptionInput = ""
                                     showCreateForm = false
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
                         ) {
                             Text("Publicar Alerta para Todos", fontWeight = FontWeight.Bold)
                         }

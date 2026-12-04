@@ -12,6 +12,12 @@ enum class ColorAccessibilityMode(val displayName: String, val description: Stri
     COLORBLIND_SAFE("Daltonismo (Azul y Ámbar)", "Optimizado para daltonismo rojo-verde (deuteranopía y protanopía)")
 }
 
+enum class FontScaleMode(val displayName: String, val scale: Float) {
+    NORMAL("Normal (100%)", 1.0f),
+    LARGE("Grande (125%)", 1.25f),
+    EXTRA_LARGE("Extra Grande (150%)", 1.50f)
+}
+
 class RutaPayaVoiceAssistant(context: Context) : TextToSpeech.OnInitListener {
 
     private var tts: TextToSpeech? = TextToSpeech(context.applicationContext, this)

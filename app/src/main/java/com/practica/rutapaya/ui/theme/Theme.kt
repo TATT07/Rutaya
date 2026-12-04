@@ -9,11 +9,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
@@ -108,6 +111,7 @@ private val ColorblindColorScheme = lightColorScheme(
 fun RutaPayaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accessibilityMode: com.practica.rutapaya.ui.accessibility.ColorAccessibilityMode = com.practica.rutapaya.ui.accessibility.ColorAccessibilityMode.STANDARD,
+    fontScaleMultiplier: Float = 1.0f,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -130,8 +134,16 @@ fun RutaPayaTheme(
         }
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        content = content
-    )
+    val currentDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(
+            density = currentDensity.density,
+            fontScale = currentDensity.fontScale * fontScaleMultiplier
+        )
+    ) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            content = content
+        )
+    }
 }
